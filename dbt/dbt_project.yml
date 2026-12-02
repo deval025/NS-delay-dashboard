@@ -4,6 +4,7 @@ config-version: 2
 profile: ns_delays
 
 model-paths: ["models"]
+seed-paths: ["seeds"]
 test-paths: ["tests"]
 macro-paths: ["macros"]
 target-path: "target"
@@ -14,3 +15,20 @@ models:
     staging:
       +materialized: view
       +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+
+seeds:
+  ns_delays:
+    +schema: seeds
+    public_holidays:
+      +column_types: {holiday_date: date, holiday_name: varchar}
+    school_holidays:
+      +column_types: {school_year: varchar, holiday_name: varchar, region: varchar, start_date: date, end_date: date}
+
+vars:
+  # Period covered by the per-stop services data. Weather-station choice is
+  # based on coverage within this window.
+  analysis_start: "2023-01-01"
+  analysis_end: "2026-01-01"   # exclusive
