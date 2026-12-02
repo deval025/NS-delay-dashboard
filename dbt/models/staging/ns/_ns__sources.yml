@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: ns
+    description: >
+      Rijden de Treinen open data (https://www.rijdendetreinen.nl/en/open-data),
+      loaded unchanged (all text) by src/Cleaning scripts/load_ns.py.
+    schema: main
+    tables:
+      - name: ns_services
+        description: One row per train stop (services 2023 onwards).
+      - name: ns_disruptions
+        description: One row per disruption, 2011 onwards.
+      - name: ns_stations
+        description: Station list with coordinates (stations-2023-09).

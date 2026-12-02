@@ -2,25 +2,22 @@
 
 An analytics warehouse that answers **when, where and why Dutch trains are unreliable**. It joins Rijden de Treinen disruption data with KNMI hourly weather, using DuckDB and dbt.
 
-**Status:** ingestion, KNMI cleaning and KNMI staging models are done. Disruption models, marts, the analysis and the dashboard are in progress.
+**Status:** ingestion, raw loading, KNMI cleaning and the dbt staging models are done. The intermediate and mart layers, the analysis and the dashboard are in progress.
 
 ## Data
 | Source | What | Script |
 |---|---|---|
-| [Rijden de Treinen](https://www.rijdendetreinen.nl/en/open-data) | Yearly disruption CSVs, 2011 onwards | `src/Ingestion scripts/data_downloader.sh` |
+| [Rijden de Treinen](https://www.rijdendetreinen.nl/en/open-data) | Per-stop services (2023 onwards, ~65M rows), disruptions (2011 onwards), stations | `src/Ingestion scripts/data_downloader.sh` |
 | [KNMI Data Platform](https://dataplatform.knmi.nl/) | Hourly station observations (NetCDF), 2011 onwards | `src/Ingestion scripts/download_knmi.py` |
 
 Raw files go to `data/` and are never modified. Neither the data nor the database is committed.
 
 ## Pipeline
 ```
-raw CSV / NetCDF ──► knmi_extract.py ──► knmi_weather (DuckDB, raw)
-                                              │
-                                   clean_knmi.py
-                                              ▼
-                      knmi_weather_clean, knmi_stations
-                                              │
-                                     dbt (staging → marts)
+RdT CSVs ──► load_ns.py ──► ns_services, ns_disruptions, ns_stations ─┐
+                                                                      ├─► dbt staging ─► intermediate ─► marts
+NetCDF ──► knmi_extract.py ──► knmi_weather ──► clean_knmi.py ────────┘
+                                   (raw)        knmi_weather_clean, knmi_stations
 ```
 
 ## Reproduce
@@ -41,7 +38,11 @@ Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and `wget`.
    ```bash
    uv run "src/Ingestion scripts/download_knmi.py"
    ```
-4. Load the KNMI data into DuckDB and clean it:
+   The services files are about 370 MB each. Set `SERVICES_START_YEAR` to change how many years are downloaded (default 2023).
+4. Load everything into DuckDB and clean the KNMI data:
+   ```bash
+   uv run "src/Cleaning scripts/load_ns.py"
+   ```
    ```bash
    uv run "src/Cleaning scripts/knmi_extract.py"
    ```
