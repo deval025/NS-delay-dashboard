@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: fct_train_stops
+    description: >
+      One row per train stop, 2023–2025 (~65M rows). Delays are whole minutes
+      and never negative. Weather is that of the KNMI hour the stop was
+      scheduled in, at the nearest suitable KNMI station (Dutch stations only).
+    columns:
+      - name: stop_id
+        data_tests: [unique, not_null]
+      - name: service_date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: calendar_date}
+      - name: station_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_station'), field: station_code}
+      - name: route_id
+        description: Origin–destination of the service. NULL for the ~20k stops of services with no planned times.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_route'), field: route_id}
+      - name: delay_min
+        description: Arrival delay, or departure delay at the origin.
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 1500}
+      - name: is_punctual
+        description: Not cancelled and less than 3 minutes late (NS definition).
+      - name: is_cancelled
+        data_tests: [not_null]
+      - name: planned_hour_local
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 23}
+      - name: disruption_id
+        description: The disruption active at this station at the scheduled time (most recently started one if several overlap).
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_ns__disruptions'), field: disruption_id}
+
+  - name: bridge_stop_disruption
+    description: All (stop, disruption) pairs; is_primary marks the one used on fct_train_stops.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [stop_id, disruption_id]
+    columns:
+      - name: stop_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('fct_train_stops'), field: stop_id}
+      - name: disruption_id
+        data_tests: [not_null]
+
+  - name: dim_station
+    description: One row per station code seen in the station list or the services data.
+    columns:
+      - name: station_code
+        data_tests: [unique, not_null]
+
+  - name: dim_route
+    description: One row per origin–destination route.
+    columns:
+      - name: route_id
+        data_tests: [unique, not_null]
+      - name: service_count
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 1}
+
+  - name: dim_date
+    description: One row per day 2011–2026 with weekend and holiday flags.
+    columns:
+      - name: calendar_date
+        data_tests: [unique, not_null]

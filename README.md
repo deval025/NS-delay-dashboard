@@ -2,7 +2,7 @@
 
 An analytics warehouse that answers **when, where and why Dutch trains are unreliable**. It joins Rijden de Treinen disruption data with KNMI hourly weather, using DuckDB and dbt.
 
-**Status:** ingestion, raw loading, KNMI cleaning and the dbt staging and intermediate layers are done. The marts, the analysis and the dashboard are in progress.
+**Status:** the warehouse is done: ingestion, staging, intermediate and marts, with 110 dbt tests. The analysis and the dashboard are in progress.
 
 ## Data
 | Source | What | Script |
@@ -22,6 +22,14 @@ NetCDF ──► knmi_extract.py ──► knmi_weather ──► clean_knmi.py 
                                                 knmi_stations         │
 holiday seeds (dbt/seeds) ────────────────────────────────────────────┘
 ```
+
+**Marts** (schema `marts`):
+
+| Table | Grain |
+|---|---|
+| `fct_train_stops` | One row per train stop, 2023–2025 (~65M): delays, cancellations, punctuality (< 3 min, NS definition), weather in the scheduled hour, the active disruption |
+| `bridge_stop_disruption` | Every (stop, disruption) pair. Overlapping disruptions are possible; the fact table shows the most recently started one. |
+| `dim_station`, `dim_route`, `dim_date` | Stations with their KNMI stations, origin–destination routes, and the calendar with holidays |
 
 Each Dutch railway station gets weather from the nearest KNMI station that measures that variable (about 14 km away on average). A stop is matched to the weather of the hour it was scheduled in.
 
