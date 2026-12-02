@@ -1,0 +1,64 @@
+version: 2
+
+models:
+  - name: stg_knmi__stations
+    description: One row per KNMI weather station.
+    columns:
+      - name: station_id
+        description: 5-digit WMO station number, e.g. 06260 (De Bilt).
+        data_tests: [unique, not_null]
+      - name: latitude
+        data_tests:
+          - not_null
+          - accepted_range:
+              arguments: {min_value: 50, max_value: 56}
+      - name: longitude
+        data_tests:
+          - not_null
+          - accepted_range:
+              arguments: {min_value: 2, max_value: 8}
+
+  - name: stg_knmi__weather
+    description: One row per station per hour. Values cover the hour ending at observed_at.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [station_id, observed_at]
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_knmi__stations')
+                field: station_id
+      - name: observed_at
+        description: End of the observation hour (timestamp with time zone).
+        data_tests: [not_null]
+      - name: observed_at_local
+        description: observed_at in Europe/Amsterdam local time, for joining to disruption times.
+        data_tests: [not_null]
+      - name: temperature_c
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: -35, max_value: 45}
+      - name: precipitation_mm
+        description: Rainfall during the hour, in mm.
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 150}
+      - name: wind_speed_ms
+        description: Hourly mean wind speed, m/s.
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 50}
+      - name: wind_gust_ms
+        description: Maximum gust during the hour, m/s. Never below wind_speed_ms.
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 80}
+      - name: is_fog
+      - name: is_rain
+      - name: is_snow
+      - name: is_thunder
+      - name: is_ice

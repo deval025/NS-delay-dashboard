@@ -1,4 +1,4 @@
-
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -14,8 +14,9 @@ from netCDF4 import Dataset, num2date
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 
-DATA_DIR = PROJECT_DIR / "data" / "KNMI_data"
-DB_PATH = PROJECT_DIR / "data" / "project.duckdb"
+BASE_DATA_DIR = Path(os.environ.get("NS_DATA_DIR", PROJECT_DIR / "data"))
+DATA_DIR = BASE_DATA_DIR / "KNMI_data"
+DB_PATH = BASE_DATA_DIR / "project.duckdb"
 
 
 # --------------------------------------------------

@@ -1,0 +1,18 @@
+[project]
+name = "ns-delay-dashboard"
+version = "0.1.0"
+description = "Analytics warehouse on Dutch rail disruptions and KNMI weather (DuckDB + dbt)."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dbt-duckdb>=1.11",
+    "duckdb>=2.0",
+    "netcdf4>=1.7",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "requests>=2.32",
+]
+
+[tool.uv]
+# Scripts and a dbt project, not an installable package
+package = false
