@@ -1,0 +1,146 @@
+import requests
+from pathlib import Path
+import os
+from datetime import datetime
+import csv
+import requests
+
+# Read the API key from your private configuration folder
+key_file = Path.home() / ".config" / "knmi" / "api_key"
+api_key = key_file.read_text().strip()
+
+if not api_key:
+    raise ValueError("The KNMI API key file is empty.")
+
+print("KNMI API key loaded successfully.")
+
+BASE_URL = (
+    "https://api.dataplatform.knmi.nl/edr/v1/collections/"
+    "hourly-in-situ-meteorological-observations-validated"
+)
+
+headers = {
+    "Authorization": api_key
+}
+
+response = requests.get(
+    f"{BASE_URL}/locations",
+    headers=headers
+)
+
+response.raise_for_status()
+
+stations = response.json()["features"]
+
+# Exclude stations outside European Netherlands
+stations = [
+    station for station in stations
+    if station["geometry"]["coordinates"][0] > 0
+]
+
+print(f"Found {len(stations)} stations in European Netherlands.")
+
+station_ids = [
+    station["id"]
+    for station in stations
+]
+
+print(f"First station ID: {station_ids[0]}")
+print(f"Total station IDs: {len(station_ids)}")
+
+# Years to download
+START_YEAR = 2011
+CURRENT_YEAR = datetime.now().year
+
+# KNMI variables
+PARAMETERS = "T,RH,FH,FX,W1,W2,W3,W5,W6"
+
+# Where to save the downloaded data
+PROJECT_DIR = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_DIR / "data" / "KNMI_data"
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+LOG_FILE = DATA_DIR / "download_log.csv"
+def log_result(year, station_id, status, details=""):
+
+    file_exists = LOG_FILE.exists()
+
+    with open(LOG_FILE, "a", newline="") as file:
+        writer = csv.writer(file)
+
+        if not file_exists:
+            writer.writerow([
+                "timestamp",
+                "year",
+                "station",
+                "status",
+                "details"
+            ])
+
+        writer.writerow([
+            datetime.now().isoformat(timespec="seconds"),
+            year,
+            station_id,
+            status,
+            details
+        ])
+print(f"Download period: {START_YEAR}–{CURRENT_YEAR}")
+print(f"Output folder: {DATA_DIR}")
+
+
+
+for year in range(START_YEAR, CURRENT_YEAR):
+
+    year_dir = DATA_DIR / str(year)
+    year_dir.mkdir(parents=True, exist_ok=True)
+
+    for station_id in station_ids:
+
+        filename = year_dir / f"{station_id.split('-')[-1]}.nc"
+
+        # Skip completed historical downloads
+        if filename.exists() and year < CURRENT_YEAR - 1:
+            continue
+
+        url = f"{BASE_URL}/locations/{station_id}"
+
+        params = {
+            "f": "netCDF4",
+            "datetime": (
+                f"{year}-01-01T00:00:00Z/"
+                f"{year + 1}-01-01T00:00:00Z"
+            ),
+            "parameter-name": PARAMETERS,
+        }
+
+                
+        try:
+            response = requests.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=120
+            )
+
+            response.raise_for_status()
+
+            filename.write_bytes(response.content)
+
+            log_result(year, station_id, "downloaded")
+
+            print(f"Saved: {filename}")
+
+        except requests.HTTPError as error:
+
+            if error.response is not None and error.response.status_code == 404:
+                log_result(year, station_id, "no_data", "No data available")
+                print(f"No data: {station_id}, {year}")
+
+            else:
+                log_result(year, station_id, "failed", str(error))
+                print(f"Failed: {station_id}, {year}: {error}")
+
+        except requests.RequestException as error:
+
+            log_result(year, station_id, "failed", str(error))
+            print(f"Failed: {station_id}, {year}: {error}")
