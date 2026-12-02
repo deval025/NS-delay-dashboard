@@ -8,6 +8,7 @@ dependencies = [
     "dbt-duckdb>=1.11",
     "duckdb>=2.0",
     "holidays>=0.109",
+    "matplotlib>=3.11.2",
     "netcdf4>=1.7",
     "numpy>=2.0",
     "pandas>=2.2",
