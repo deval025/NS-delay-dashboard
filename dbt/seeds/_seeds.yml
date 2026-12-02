@@ -1,0 +1,35 @@
+version: 2
+
+seeds:
+  - name: public_holidays
+    description: Dutch public holidays 2011–2030 (built by src/Ingestion scripts/build_calendar_seeds.py from the `holidays` package).
+    columns:
+      - name: holiday_date
+        data_tests: [unique, not_null]
+
+  - name: school_holidays
+    description: >
+      Dutch school holidays per region (noord/midden/zuid), school year 2019-2020
+      onwards, from the Rijksoverheid open-data API (see build_calendar_seeds.py).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [school_year, holiday_name, region]
+    columns:
+      - name: region
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [noord, midden, zuid]
+      - name: start_date
+        description: Always a Saturday.
+        data_tests:
+          - not_null
+          - day_of_week:
+              arguments: {iso_day: 6}
+      - name: end_date
+        description: Always a Sunday.
+        data_tests:
+          - not_null
+          - day_of_week:
+              arguments: {iso_day: 7}

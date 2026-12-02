@@ -1,5 +1,6 @@
 config.txt
 *.csv
+*.csv.gz
 *.nc
 data/project.duckdb
 dbt/target/
@@ -8,3 +9,4 @@ dbt/dbt_packages/
 dbt/.user.yml
 .venv/
 __pycache__/
+!dbt/seeds/*.csv

@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: stg_ns__stations
+    description: One row per station (NL and international) with coordinates.
+    columns:
+      - name: station_code
+        description: RdT/NS station code, upper case (e.g. UT, ASD).
+        data_tests: [unique, not_null]
+      - name: latitude
+        data_tests:
+          - not_null
+          - accepted_range:
+              arguments: {min_value: 35, max_value: 70}
+      - name: longitude
+        data_tests:
+          - not_null
+          - accepted_range:
+              arguments: {min_value: -10, max_value: 30}
+
+  - name: stg_ns__services
+    description: >
+      One row per train stop, 2023 onwards. RdT reports delays as whole minutes
+      and never below 0. About 21k stops have neither an arrival nor a departure time.
+    columns:
+      - name: stop_id
+        data_tests: [unique, not_null]
+      - name: service_id
+        data_tests: [not_null]
+      - name: service_date
+        data_tests: [not_null]
+      - name: train_type
+        data_tests: [not_null]
+      - name: is_rail_service
+        description: False for replacement buses, metros and trams.
+      - name: station_code
+        description: >
+          Upper-case station code. About 54k stops (0.08%) use codes missing from
+          the station list: metro stops, a bus transfer point and foreign stations.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ns__stations')
+                field: station_code
+              config:
+                # Known gap (see description); fail only if it grows
+                error_if: ">100000"
+                warn_if: ">100000"
+      - name: arrival_delay_min
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 1500}
+      - name: departure_delay_min
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 1500}
+
+  - name: stg_ns__disruptions
+    description: >
+      One row per disruption, 2011 onwards. Times are local. About 110
+      disruptions have no end time or duration.
+    columns:
+      - name: disruption_id
+        data_tests: [unique, not_null]
+      - name: started_at_local
+        data_tests: [not_null]
+      - name: cause_group
+      - name: duration_min
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0}

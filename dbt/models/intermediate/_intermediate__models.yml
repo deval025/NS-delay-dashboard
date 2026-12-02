@@ -1,0 +1,85 @@
+version: 2
+
+models:
+  - name: int_calendar__days
+    description: One row per day 2011–2026 with public and school holiday flags.
+    columns:
+      - name: calendar_date
+        data_tests: [unique, not_null]
+      - name: school_regions_on_holiday
+        description: How many of the three school regions (noord/midden/zuid) are on holiday. NULL before Aug 2019 (unknown).
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 3}
+
+  - name: int_ns_station__knmi_station
+    description: Nearest KNMI station per weather variable for each Dutch railway station.
+    columns:
+      - name: station_code
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ns__stations')
+                field: station_code
+      - name: temperature_station_id
+        data_tests: [not_null]
+      - name: precipitation_station_id
+        data_tests: [not_null]
+      - name: wind_station_id
+        data_tests: [not_null]
+      - name: weather_codes_station_id
+        data_tests: [not_null]
+      # The Netherlands is small; anything further than this is a mapping bug
+      - name: temperature_distance_km
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: precipitation_distance_km
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: wind_distance_km
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: weather_codes_distance_km
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+
+  - name: int_ns_station__weather_hourly
+    description: Hourly weather per Dutch railway station for the analysis period.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [station_code, observed_at]
+    columns:
+      - name: station_code
+        data_tests: [not_null]
+      - name: observed_at
+        data_tests: [not_null]
+
+  - name: int_ns_disruption__stations
+    description: One row per disruption per affected station.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [disruption_id, station_code]
+    columns:
+      - name: disruption_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ns__disruptions')
+                field: disruption_id
+      - name: station_code
+        data_tests: [not_null]
+
+  - name: int_ns_stops__enriched
+    description: Each train stop with station, hourly weather and calendar attributes.
+    columns:
+      - name: stop_id
+        data_tests: [unique, not_null]
