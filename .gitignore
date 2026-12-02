@@ -9,3 +9,4 @@ dbt/dbt_packages/
 dbt/.user.yml
 .venv/
 __pycache__/
+!dbt/seeds/*.csv
