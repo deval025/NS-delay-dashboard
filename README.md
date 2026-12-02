@@ -2,7 +2,7 @@
 
 An analytics warehouse that answers **when, where and why Dutch trains are unreliable**. It joins Rijden de Treinen per-stop service and disruption data with KNMI hourly weather and Dutch holidays, using DuckDB and dbt.
 
-**Status:** the warehouse (110 dbt tests) and the analysis are done. The Streamlit dashboard is in progress.
+**Status:** the warehouse (110 dbt tests), the analysis and the Streamlit dashboard are done. The dashboard is ready to deploy to Streamlit Community Cloud.
 
 ## Data
 | Source | What | Script |
@@ -36,8 +36,8 @@ Each Dutch railway station gets weather from the nearest KNMI station that measu
 ## Findings (2023–2025, ~65M train stops)
 "Punctual" follows NS's definition: the stop is not cancelled and is less than 3 minutes late. The queries are in [`analysis/queries/`](analysis/queries/) and the charts in [`docs/charts/`](docs/charts/).
 
-**1. Where: the south-east is the least punctual, and there's no overall improvement.**
-Punctuality is flat at about 84% each year. The weakest stations are on the Limburg and Brabant lines (Eygelshoven Markt 58%, Landgraaf, Venlo, Breda) and in the IJssel valley (Wijhe, Olst). The weakest domestic routes run through Brabant (Breda – Amersfoort, Dordrecht – Venlo, about 68–69%). International routes are worse still, often below 55%.
+**1. Where: the south-east is the least punctual, and the overall improvement is slight.**
+Across all operators, punctuality rose only from 84.7% (2023) to 85.6% (2025). NS's own trains are flat at about 84%; regional operators such as Arriva and R-net reach 88–90%. The weakest stations are on the Limburg and Brabant lines (Eygelshoven Markt 58%, Landgraaf, Venlo, Breda) and in the IJssel valley (Wijhe, Olst). The weakest domestic routes run through Brabant (Breda – Amersfoort, Dordrecht – Venlo, about 68–69%). International routes are worse still, often below 55%.
 
 ![Least punctual stations](docs/charts/q1_worst_stations.png)
 ![Least punctual routes](docs/charts/q1_worst_routes.png)
@@ -61,6 +61,21 @@ When a route is late in one hour (≥ 20% of its stops ≥ 3 min late), the next
 Punctuality falls to about 80% at 08:00 and 17:00–18:00 on working days. On school-holiday weekdays it's 3–7 points higher (the biggest gap is in the morning rush), and weekends are better still.
 
 ![Time patterns](docs/charts/q5_time_patterns.png)
+
+## Dashboard
+[`dashboard/app.py`](dashboard/app.py) is a Streamlit app with a year filter, headline numbers and one tab per question: trend, a station map with the least punctual stations and routes, weather, causes, knock-on delays and time of day. It reads a ~200 KB Parquet extract in `dashboard/data/` (committed), so it runs without the 65M-row database.
+
+Run it locally:
+```bash
+uv run streamlit run dashboard/app.py
+```
+
+Deploy it on [Streamlit Community Cloud](https://share.streamlit.io): create an app from this repository with the main file `dashboard/app.py`. It installs only `dashboard/requirements.txt`.
+
+After rebuilding the marts, refresh the extract:
+```bash
+uv run dashboard/build_extract.py
+```
 
 ## Reproduce
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and `wget`.
