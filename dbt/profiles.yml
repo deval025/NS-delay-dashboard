@@ -1,0 +1,10 @@
+# Kept in the repo so `dbt build` works from a clean clone.
+# Run dbt from this folder. To point at a database elsewhere (e.g. from a git
+# worktree), set NS_DUCKDB_PATH.
+ns_delays:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('NS_DUCKDB_PATH', '../data/project.duckdb') }}"
+      threads: 4

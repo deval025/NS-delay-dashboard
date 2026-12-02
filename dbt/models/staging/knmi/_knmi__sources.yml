@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: knmi
+    description: >
+      KNMI hourly in-situ observations (validated), 2011 onwards.
+      Loaded by src/Cleaning scripts/knmi_extract.py and cleaned by
+      src/Cleaning scripts/clean_knmi.py (see that file's docstring for the rules).
+    schema: main
+    tables:
+      - name: knmi_weather
+        description: Raw extract, one row per station-hour as delivered by the API. Contains duplicates.
+      - name: knmi_weather_clean
+        description: Deduplicated, range-checked and renamed hourly observations.
+      - name: knmi_stations
+        description: One row per KNMI station, with coordinates and which variables it measures.

@@ -57,7 +57,7 @@ PARAMETERS = "T,RH,FH,FX,W1,W2,W3,W5,W6"
 
 # Where to save the downloaded data
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_DIR / "data" / "KNMI_data"
+DATA_DIR = Path(os.environ.get("NS_DATA_DIR", PROJECT_DIR / "data")) / "KNMI_data"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = DATA_DIR / "download_log.csv"

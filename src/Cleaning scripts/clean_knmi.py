@@ -1,470 +1,251 @@
+"""Clean the raw KNMI hourly observations and build a station table.
+
+Input  : table `knmi_weather` (written by knmi_extract.py) + the NetCDF files
+Output : tables `knmi_weather_clean` and `knmi_stations` in project.duckdb
+
+The raw table is never modified, so this script can be re-run at any time.
+
+Cleaning rules (each one's effect is printed when the script runs):
+  1. Drop exact duplicate (station, datetime) rows. Each yearly download
+     includes 1 January 00:00 UTC of the following year, so that hour appears
+     in two files with identical values.
+  2. Drop rows where every measurement is NULL. These are timestamps from
+     periods when a station was not reporting.
+  3. Weather indicators (W1..W6) must be 0 or 1. Anything else becomes NULL,
+     and the valid values are cast to BOOLEAN.
+  4. Physically impossible values become NULL (see RANGES below).
+  5. A wind gust (FX) lower than the mean wind speed (FH) is impossible, so
+     the gust becomes NULL. The mean wind speed is kept.
+
+Deliberately NOT changed:
+  - Temperature jumps > 10 °C within an hour. They occur on summer afternoons
+    when a thunderstorm front passes, so they are real.
+  - Extreme hourly rainfall (up to ~80 mm). These match known cloudbursts,
+    and the dataset is already validated by KNMI.
+
+Timestamps: a KNMI hourly value describes the hour ENDING at the timestamp.
+Disruption times are naive local times, so a local-time column is added
+for joining.
+"""
+
+import os
 from pathlib import Path
+
 import duckdb
+from netCDF4 import Dataset
 
 
 # ==================================================
-# 1. Paths and database connection
+# 1. Paths
 # ==================================================
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-DB_PATH = PROJECT_DIR / "data" / "project.duckdb"
 
-VARIABLES = ["T", "RH", "FH", "FX", "W1", "W2", "W3", "W5", "W6"]
-INDICATORS = ["W1", "W2", "W3", "W5", "W6"]
-MEASUREMENTS = ["T", "RH", "FH", "FX"]
+# NS_DATA_DIR lets the script run from a git worktree or another checkout
+DATA_DIR = Path(os.environ.get("NS_DATA_DIR", PROJECT_DIR / "data"))
+KNMI_DIR = DATA_DIR / "KNMI_data"
+DB_PATH = DATA_DIR / "project.duckdb"
 
-con = duckdb.connect(str(DB_PATH), read_only=True)
-
-
-# ==================================================
-# 2. Helper function for displaying query results
-# ==================================================
-
-def print_query(title, query):
-    """Run a SQL query and print its column names and results."""
-
-    print("\n" + "=" * 70)
-    print(title)
-    print("=" * 70)
-
-    result = con.execute(query)
-
-    columns = [description[0] for description in result.description]
-    rows = result.fetchall()
-
-    if not rows:
-        print("No results.")
-        return
-
-    # Print a simple table without requiring Pandas
-    widths = []
-
-    for i, column in enumerate(columns):
-        width = max(
-            len(str(column)),
-            max(len(str(row[i])) for row in rows)
-        )
-        widths.append(min(width, 35))
-
-    header = " | ".join(
-        str(column).ljust(widths[i])
-        for i, column in enumerate(columns)
-    )
-
-    print(header)
-    print("-" * len(header))
-
-    for row in rows:
-        print(" | ".join(
-            str(value).ljust(widths[i])
-            for i, value in enumerate(row)
-        ))
+# Plausible physical limits for the Netherlands (generous on purpose)
+RANGES = {
+    "T": (-35, 45),     # °C, NL records are about -27 and 40.7
+    "RH": (0, 150),     # mm per hour
+    "FH": (0, 50),      # m/s, hourly mean wind
+    "FX": (0, 80),      # m/s, maximum gust
+}
+INDICATORS = {
+    "W1": "is_fog",
+    "W2": "is_rain",
+    "W3": "is_snow",
+    "W5": "is_thunder",
+    "W6": "is_ice",
+}
 
 
 # ==================================================
-# 3. Check whether the table exists
+# 2. Station coordinates from the NetCDF files
 # ==================================================
 
-table_exists = con.execute("""
-    SELECT COUNT(*)
-    FROM information_schema.tables
-    WHERE table_name = 'knmi_weather'
-""").fetchone()[0]
+def read_station_coordinates():
+    """Return one (station_id, lat, lon) row per station.
 
-if not table_exists:
-    con.close()
-    raise RuntimeError(
-        "Table 'knmi_weather' does not exist in the database."
-    )
-
-print("Found table: knmi_weather")
-
-
-# ==================================================
-# 4. General dataset overview
-# ==================================================
-
-print_query(
-    "1. GENERAL DATASET OVERVIEW",
+    Files are read newest year first. If a station was moved, the most
+    recent position is kept.
     """
-    SELECT
-        COUNT(*) AS total_rows,
-        COUNT(DISTINCT station) AS stations,
-        COUNT(DISTINCT (station, datetime)) AS unique_observations,
-        MIN(datetime) AS first_timestamp,
-        MAX(datetime) AS last_timestamp
+    coordinates = {}
+
+    for file in sorted(KNMI_DIR.rglob("*.nc"), reverse=True):
+        station = file.stem
+        if station in coordinates:
+            continue
+
+        with Dataset(file, "r") as dataset:
+            coordinates[station] = (
+                float(dataset.variables["lat"][0]),
+                float(dataset.variables["lon"][0]),
+            )
+
+    return [(s, lat, lon) for s, (lat, lon) in sorted(coordinates.items())]
+
+
+# ==================================================
+# 3. Build the cleaned weather table
+# ==================================================
+
+def range_check(column):
+    low, high = RANGES[column]
+    return f"CASE WHEN {column} BETWEEN {low} AND {high} THEN {column} END"
+
+
+CLEAN_SQL = f"""
+CREATE OR REPLACE TABLE knmi_weather_clean AS
+
+WITH deduplicated AS (
+    -- Rule 1: duplicates have identical values, so DISTINCT is enough
+    SELECT DISTINCT *
     FROM knmi_weather
-    """
-)
+),
 
+with_values AS (
+    -- Rule 2: drop timestamps where nothing was measured
+    SELECT *
+    FROM deduplicated
+    WHERE COALESCE(T, RH, FH, FX, W1, W2, W3, W5, W6) IS NOT NULL
+),
 
-# ==================================================
-# 5. Check table column types
-# ==================================================
-
-print_query(
-    "2. TABLE STRUCTURE AND DATA TYPES",
-    """
-    SELECT
-        column_name,
-        data_type
-    FROM information_schema.columns
-    WHERE table_name = 'knmi_weather'
-    ORDER BY ordinal_position
-    """
-)
-
-
-# ==================================================
-# 6. Check missing values per variable
-# ==================================================
-
-missing_columns = ",\n".join(
-    f"COUNT(*) FILTER (WHERE {variable} IS NULL) AS {variable}_missing"
-    for variable in VARIABLES
-)
-
-print_query(
-    "3. MISSING VALUES PER VARIABLE",
-    f"""
-    SELECT
-        COUNT(*) AS total_rows,
-        {missing_columns}
-    FROM knmi_weather
-    """
-)
-
-
-# ==================================================
-# 7. Check variable availability per station
-# ==================================================
-
-print("\n" + "=" * 70)
-print("4. VARIABLE AVAILABILITY PER STATION")
-print("=" * 70)
-
-for variable in VARIABLES:
-
-    query = f"""
-        SELECT
-            COUNT(*) AS total_stations,
-            COUNT(*) FILTER (
-                WHERE observations > 0
-            ) AS stations_with_data,
-            COUNT(*) FILTER (
-                WHERE observations = 0
-            ) AS stations_without_data
-        FROM (
-            SELECT
-                station,
-                COUNT({variable}) AS observations
-            FROM knmi_weather
-            GROUP BY station
-        ) AS station_data
-    """
-
-    result = con.execute(query).fetchone()
-
-    print(
-        f"{variable:>3}: "
-        f"{result[1]} stations with data, "
-        f"{result[2]} stations without data"
-    )
-
-
-# ==================================================
-# 8. Missing values per station
-# ==================================================
-
-print("\n" + "=" * 70)
-print("5. MISSING VALUES PER STATION")
-print("=" * 70)
-
-for variable in VARIABLES:
-
-    print(f"\nVariable: {variable}")
-
-    query = f"""
-        SELECT
-            station,
-            COUNT(*) AS total_observations,
-            COUNT(*) FILTER (
-                WHERE {variable} IS NULL
-            ) AS missing_observations
-        FROM knmi_weather
-        GROUP BY station
-        HAVING COUNT(*) FILTER (
-            WHERE {variable} IS NULL
-        ) > 0
-        ORDER BY missing_observations DESC
-        LIMIT 10
-    """
-
-    rows = con.execute(query).fetchall()
-
-    if not rows:
-        print("No missing values.")
-        continue
-
-    print("Station | Total observations | Missing observations")
-
-    for row in rows:
-        print(f"{row[0]} | {row[1]:,} | {row[2]:,}")
-
-
-# ==================================================
-# 9. Check duplicate station/timestamp combinations
-# ==================================================
-
-print_query(
-    "6. DUPLICATE OBSERVATIONS",
-    """
-    SELECT
-        COUNT(*) AS total_rows,
-        COUNT(DISTINCT (station, datetime)) AS unique_observations,
-        COUNT(*) - COUNT(
-            DISTINCT (station, datetime)
-        ) AS duplicate_observations
-    FROM knmi_weather
-    """
-)
-
-
-# Show examples of duplicate observations
-
-print_query(
-    "7. EXAMPLES OF DUPLICATE OBSERVATIONS",
-    """
+range_checked AS (
+    -- Rule 4: physically impossible values become NULL
     SELECT
         station,
         datetime,
-        COUNT(*) AS occurrences
-    FROM knmi_weather
-    GROUP BY station, datetime
-    HAVING COUNT(*) > 1
-    ORDER BY datetime, station
-    LIMIT 20
-    """
+        {range_check("T")}  AS T,
+        {range_check("RH")} AS RH,
+        {range_check("FH")} AS FH,
+        {range_check("FX")} AS FX,
+        W1, W2, W3, W5, W6
+    FROM with_values
 )
 
+SELECT
+    station                                         AS station_id,
+    datetime                                        AS observed_at,
+    timezone('Europe/Amsterdam', datetime)          AS observed_at_local,
+    T                                               AS temperature_c,
+    RH                                              AS precipitation_mm,
+    FH                                              AS wind_speed_ms,
+    -- Rule 5: a gust can't be lower than the mean wind
+    CASE WHEN FX >= FH OR FH IS NULL THEN FX END    AS wind_gust_ms,
+    -- Rule 3: indicators must be 0/1
+    {",\n    ".join(
+        f"CASE WHEN {code} IN (0, 1) THEN {code} = 1 END AS {name}"
+        for code, name in INDICATORS.items()
+    )}
+FROM range_checked
+ORDER BY station_id, observed_at
+"""
+
+
+STATIONS_SQL = """
+CREATE OR REPLACE TABLE knmi_stations AS
+SELECT
+    c.station_id,
+    c.latitude,
+    c.longitude,
+    MIN(w.observed_at)                    AS first_observation,
+    MAX(w.observed_at)                    AS last_observation,
+    COUNT(w.observed_at)                  AS observations,
+    -- Which variables a station measures (many measure only wind or rain)
+    COUNT(w.temperature_c)    > 0         AS has_temperature,
+    COUNT(w.precipitation_mm) > 0         AS has_precipitation,
+    COUNT(w.wind_speed_ms)    > 0         AS has_wind,
+    COUNT(w.is_rain)          > 0         AS has_weather_codes
+FROM station_coordinates AS c
+LEFT JOIN knmi_weather_clean AS w USING (station_id)
+GROUP BY ALL
+ORDER BY station_id
+"""
+
 
 # ==================================================
-# 10. Check timestamp intervals
+# 4. Run
 # ==================================================
 
-print_query(
-    "8. TIMESTAMP INTERVAL CHECK",
-    """
-    WITH intervals AS (
-        SELECT
-            station,
-            datetime,
-            LAG(datetime) OVER (
-                PARTITION BY station
-                ORDER BY datetime
-            ) AS previous_datetime
-        FROM knmi_weather
-    ),
+def count(con, sql):
+    return con.execute(sql).fetchone()[0]
 
-    differences AS (
-        SELECT
-            station,
-            DATE_DIFF(
-                'second',
-                previous_datetime,
-                datetime
-            ) AS interval_seconds
-        FROM intervals
-        WHERE previous_datetime IS NOT NULL
+
+def main():
+    print(f"Database: {DB_PATH}")
+    con = duckdb.connect(str(DB_PATH))
+
+    raw_rows = count(con, "SELECT COUNT(*) FROM knmi_weather")
+    distinct_rows = count(
+        con, "SELECT COUNT(*) FROM (SELECT DISTINCT * FROM knmi_weather)"
     )
-
-    SELECT
-        COUNT(*) AS total_intervals,
-
-        COUNT(*) FILTER (
-            WHERE interval_seconds = 3600
-        ) AS hourly_intervals,
-
-        COUNT(*) FILTER (
-            WHERE interval_seconds < 3600
-        ) AS intervals_shorter_than_one_hour,
-
-        COUNT(*) FILTER (
-            WHERE interval_seconds > 3600
-        ) AS intervals_longer_than_one_hour
-
-    FROM differences
-    """
-)
-
-
-# Show stations with irregular intervals
-
-print_query(
-    "9. IRREGULAR INTERVALS PER STATION",
-    """
-    WITH intervals AS (
-        SELECT
-            station,
-            datetime,
-            LAG(datetime) OVER (
-                PARTITION BY station
-                ORDER BY datetime
-            ) AS previous_datetime
-        FROM knmi_weather
+    distinct_keys = count(
+        con, "SELECT COUNT(DISTINCT (station, datetime)) FROM knmi_weather"
     )
+    if distinct_rows != distinct_keys:
+        raise RuntimeError(
+            "Some duplicate (station, datetime) rows have different values; "
+            "rule 1 assumes they are identical. Inspect them before cleaning."
+        )
 
-    SELECT
-        station,
-        COUNT(*) FILTER (
-            WHERE DATE_DIFF(
-                'second',
-                previous_datetime,
-                datetime
-            ) <> 3600
-        ) AS irregular_intervals
+    print("Building knmi_weather_clean...")
+    con.execute(CLEAN_SQL)
 
-    FROM intervals
-    WHERE previous_datetime IS NOT NULL
-    GROUP BY station
-    HAVING COUNT(*) FILTER (
-        WHERE DATE_DIFF(
-            'second',
-            previous_datetime,
-            datetime
-        ) <> 3600
-    ) > 0
-    ORDER BY irregular_intervals DESC
-    """
-)
+    print("Reading station coordinates from NetCDF files...")
+    coordinates = read_station_coordinates()
+    con.execute("""
+        CREATE OR REPLACE TEMP TABLE station_coordinates (
+            station_id VARCHAR, latitude DOUBLE, longitude DOUBLE
+        )
+    """)
+    con.executemany(
+        "INSERT INTO station_coordinates VALUES (?, ?, ?)", coordinates
+    )
+    con.execute(STATIONS_SQL)
 
+    # ---- Report what each rule did ----
+    clean_rows = count(con, "SELECT COUNT(*) FROM knmi_weather_clean")
+    print("\nCleaning report")
+    print(f"  raw rows                      : {raw_rows:>12,}")
+    print(f"  - exact duplicates removed    : {raw_rows - distinct_rows:>12,}")
+    print(f"  - all-NULL rows removed       : {distinct_rows - clean_rows:>12,}")
+    print(f"  = clean rows                  : {clean_rows:>12,}")
 
-# ==================================================
-# 11. Check numeric measurement ranges
-# ==================================================
-
-print_query(
-    "10. NUMERIC VARIABLE RANGES",
-    """
-    SELECT
-        MIN(T) AS min_temperature,
-        MAX(T) AS max_temperature,
-
-        MIN(RH) AS min_precipitation,
-        MAX(RH) AS max_precipitation,
-
-        MIN(FH) AS min_wind_speed,
-        MAX(FH) AS max_wind_speed,
-
-        MIN(FX) AS min_wind_gust,
-        MAX(FX) AS max_wind_gust
-
-    FROM knmi_weather
-    """
-)
-
-
-# ==================================================
-# 12. Check wind consistency
-# ==================================================
-
-print_query(
-    "11. WIND SPEED AND WIND GUST CONSISTENCY",
-    """
-    SELECT
-        COUNT(*) AS comparable_observations,
-
-        COUNT(*) FILTER (
-            WHERE FX < FH
-        ) AS gust_lower_than_mean_wind,
-
-        COUNT(*) FILTER (
-            WHERE FX >= FH
-        ) AS valid_wind_relationship
-
-    FROM knmi_weather
-    WHERE FX IS NOT NULL
-      AND FH IS NOT NULL
-    """
-)
-
-
-# ==================================================
-# 13. Check weather indicator values
-# ==================================================
-
-print("\n" + "=" * 70)
-print("12. WEATHER INDICATOR VALUE DISTRIBUTIONS")
-print("=" * 70)
-
-for variable in INDICATORS:
-
-    print(f"\nVariable: {variable}")
-
-    query = f"""
+    nulled = con.execute("""
         SELECT
-            {variable} AS value,
-            COUNT(*) AS occurrences
-        FROM knmi_weather
-        WHERE {variable} IS NOT NULL
-        GROUP BY {variable}
-        ORDER BY {variable}
-    """
+            COUNT(*) FILTER (WHERE r.W2 IS NOT NULL AND c.is_rain IS NULL),
+            COUNT(*) FILTER (WHERE r.FX IS NOT NULL AND c.wind_gust_ms IS NULL),
+            COUNT(*) FILTER (WHERE r.T  IS NOT NULL AND c.temperature_c IS NULL),
+            COUNT(*) FILTER (WHERE r.RH IS NOT NULL AND c.precipitation_mm IS NULL),
+            COUNT(*) FILTER (WHERE r.FH IS NOT NULL AND c.wind_speed_ms IS NULL)
+        FROM knmi_weather_clean AS c
+        JOIN (SELECT DISTINCT * FROM knmi_weather) AS r
+          ON r.station = c.station_id AND r.datetime = c.observed_at
+    """).fetchone()
+    print("  values set to NULL:")
+    print(f"    invalid rain indicator      : {nulled[0]:>12,}")
+    print(f"    gust out of range / < mean  : {nulled[1]:>12,}")
+    print(f"    temperature out of range    : {nulled[2]:>12,}")
+    print(f"    precipitation out of range  : {nulled[3]:>12,}")
+    print(f"    wind speed out of range     : {nulled[4]:>12,}")
 
-    rows = con.execute(query).fetchall()
+    print("\nStations:")
+    print(con.execute("""
+        SELECT
+            COUNT(*)                                AS stations,
+            COUNT(*) FILTER (WHERE has_temperature)   AS with_temperature,
+            COUNT(*) FILTER (WHERE has_precipitation) AS with_precipitation,
+            COUNT(*) FILTER (WHERE has_wind)          AS with_wind,
+            COUNT(*) FILTER (WHERE has_weather_codes) AS with_weather_codes
+        FROM knmi_stations
+    """).fetchdf().to_string(index=False))
 
-    for row in rows:
-        print(f"Value {row[0]}: {row[1]:,} observations")
-
-
-# ==================================================
-# 14. Check station coverage
-# ==================================================
-
-print_query(
-    "13. OBSERVATION COVERAGE PER STATION",
-    """
-    SELECT
-        station,
-        COUNT(*) AS observations,
-        COUNT(DISTINCT datetime) AS unique_timestamps,
-        MIN(datetime) AS first_observation,
-        MAX(datetime) AS last_observation
-    FROM knmi_weather
-    GROUP BY station
-    ORDER BY station
-    """
-)
+    con.close()
+    print("\nDone. Raw table knmi_weather was not modified.")
 
 
-# ==================================================
-# 15. Check NULL station and timestamp values
-# ==================================================
-
-print_query(
-    "14. MISSING STATION OR TIMESTAMP",
-    """
-    SELECT
-        COUNT(*) FILTER (
-            WHERE station IS NULL
-        ) AS missing_station,
-
-        COUNT(*) FILTER (
-            WHERE datetime IS NULL
-        ) AS missing_datetime
-
-    FROM knmi_weather
-    """
-)
-
-
-# ==================================================
-# 16. Close database connection
-# ==================================================
-
-con.close()
-
-print("\n" + "=" * 70)
-print("KNMI DATA QUALITY CHECKS COMPLETED")
-print("=" * 70)
-print("No data has been changed or deleted.")
+if __name__ == "__main__":
+    main()

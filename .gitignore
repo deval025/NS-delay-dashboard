@@ -2,3 +2,9 @@ config.txt
 *.csv
 *.nc
 data/project.duckdb
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+.venv/
+__pycache__/
