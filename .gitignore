@@ -10,3 +10,4 @@ dbt/.user.yml
 .venv/
 __pycache__/
 !dbt/seeds/*.csv
+.claude/launch.json
