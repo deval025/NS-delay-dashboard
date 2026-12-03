@@ -2,7 +2,9 @@
 
 An analytics warehouse that answers **when, where and why Dutch trains are unreliable**. It joins Rijden de Treinen per-stop service and disruption data with KNMI hourly weather and Dutch holidays, using DuckDB and dbt.
 
-**Status:** the warehouse (110 dbt tests), the analysis and the Streamlit dashboard are done. The dashboard is ready to deploy to Streamlit Community Cloud.
+**Live dashboard:** [ns-delay.streamlit.app](https://ns-delay.streamlit.app/) · **dbt docs and lineage:** [deval025.github.io/NS-delay-dashboard/dbt](https://deval025.github.io/NS-delay-dashboard/dbt/)
+
+The warehouse has 110 dbt tests. The findings are [below](#findings-20232025-65m-train-stops).
 
 ## Data
 | Source | What | Script |
@@ -13,15 +15,36 @@ An analytics warehouse that answers **when, where and why Dutch trains are unrel
 
 Raw files go to `data/` and are never modified. Neither the data nor the database is committed.
 
-## Pipeline
+## Pipeline and lineage
+```mermaid
+flowchart LR
+    subgraph sources[Sources]
+        rdt[Rijden de Treinen<br/>services, disruptions, stations]
+        knmi[KNMI hourly<br/>NetCDF]
+        hol[Holidays<br/>holidays pkg + Rijksoverheid]
+    end
+    subgraph duckdb[DuckDB raw]
+        ns_raw[ns_services<br/>ns_disruptions<br/>ns_stations]
+        knmi_raw[knmi_weather]
+        knmi_clean[knmi_weather_clean<br/>knmi_stations]
+    end
+    subgraph dbt[dbt]
+        stg[staging<br/>stg_ns__* · stg_knmi__*]
+        int[intermediate<br/>station→KNMI mapping · hourly weather<br/>calendar · stops enriched]
+        marts[marts<br/>fct_train_stops · bridge_stop_disruption<br/>dim_station · dim_route · dim_date]
+    end
+    rdt -- load_ns.py --> ns_raw
+    knmi -- knmi_extract.py --> knmi_raw -- clean_knmi.py --> knmi_clean
+    hol -- build_calendar_seeds.py --> seeds[dbt seeds]
+    ns_raw --> stg
+    knmi_clean --> stg
+    seeds --> int
+    stg --> int --> marts
+    marts -- analysis/queries --> charts[README charts]
+    marts -- build_extract.py --> parquet[Parquet extract] --> app[Streamlit dashboard]
 ```
-RdT CSVs ──► load_ns.py ──► ns_services, ns_disruptions, ns_stations ─┐
-                                                                      ├─► dbt staging ─► intermediate ─► marts
-NetCDF ──► knmi_extract.py ──► knmi_weather ──► clean_knmi.py ────────┤
-                                   (raw)        knmi_weather_clean,   │
-                                                knmi_stations         │
-holiday seeds (dbt/seeds) ────────────────────────────────────────────┘
-```
+
+The model-level lineage, with every column and test, is in the [dbt docs](https://deval025.github.io/NS-delay-dashboard/dbt/) (click the graph icon at the bottom right).
 
 **Marts** (schema `marts`):
 
@@ -70,12 +93,7 @@ Run it locally:
 uv run streamlit run dashboard/app.py
 ```
 
-Deploy it on [Streamlit Community Cloud](https://share.streamlit.io): create an app from this repository with the main file `dashboard/app.py`. It installs only `dashboard/requirements.txt`.
-
-After rebuilding the marts, refresh the extract:
-```bash
-uv run dashboard/build_extract.py
-```
+It's deployed on Streamlit Community Cloud from `main`, with the main file `dashboard/app.py`, and installs only `dashboard/requirements.txt`. Pushing an updated extract to `main` refreshes the live app.
 
 ## Reproduce
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and `wget`.
@@ -88,35 +106,17 @@ Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and `wget`.
    ```bash
    mkdir -p ~/.config/knmi && echo "<your-key>" > ~/.config/knmi/api_key
    ```
-3. Download the raw data:
+3. Run the whole pipeline: download, load, clean, `dbt build`, dbt docs, dashboard extract and charts.
    ```bash
-   bash "src/Ingestion scripts/data_downloader.sh"
-   ```
-   ```bash
-   uv run "src/Ingestion scripts/download_knmi.py"
-   ```
-   The services files are about 370 MB each. Set `SERVICES_START_YEAR` to change how many years are downloaded (default 2023).
-4. Load everything into DuckDB and clean the KNMI data:
-   ```bash
-   uv run "src/Cleaning scripts/load_ns.py"
-   ```
-   ```bash
-   uv run "src/Cleaning scripts/knmi_extract.py"
-   ```
-   ```bash
-   uv run "src/Cleaning scripts/clean_knmi.py"
-   ```
-5. Build and test the dbt models:
-   ```bash
-   cd dbt && uv run dbt build --profiles-dir .
-   ```
-6. Run the analysis queries and redraw the charts:
-   ```bash
-   uv run analysis/make_charts.py
+   bash src/run_pipeline.sh
    ```
 
-The holiday seeds are already committed. Re-run `uv run "src/Ingestion scripts/build_calendar_seeds.py"` once a year to add newly published school years.
+The services files are about 370 MB each; set `SERVICES_START_YEAR` to change how many years are downloaded (default 2023). Every step is idempotent, so re-running is safe. To keep the data somewhere other than `data/`, set `NS_DATA_DIR`.
 
-Every step is idempotent, so you can safely re-run any of them.
+The individual steps are listed in [`src/run_pipeline.sh`](src/run_pipeline.sh) if you want to run one on its own (for example `cd dbt && uv run dbt build --profiles-dir .`).
 
-To keep the data somewhere other than `data/`, set `NS_DATA_DIR` for the scripts and `NS_DUCKDB_PATH` for dbt. To refresh yearly, schedule steps 3–4 with cron.
+**Yearly refresh.** Rijden de Treinen publishes each year's files in early January. The pipeline runs from cron on 15 January:
+```
+0 3 15 1 * /bin/bash "/path/to/NS-delay-dashboard/src/run_pipeline.sh" >> "/path/to/NS-delay-dashboard/data/pipeline.log" 2>&1
+```
+It updates committed files (holiday seeds, dbt docs, dashboard extract, charts) but never commits them. Review them and push to update the live app and docs.

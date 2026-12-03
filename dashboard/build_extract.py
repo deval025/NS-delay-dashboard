@@ -203,7 +203,8 @@ def main():
 
     for name, sql in EXTRACTS.items():
         path = OUT_DIR / f"{name}.parquet"
-        con.execute(f"COPY ({sql}) TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
+        # Sorted, so an unchanged dataset produces byte-identical files
+        con.execute(f"COPY (SELECT * FROM ({sql}) ORDER BY ALL) TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
         rows = con.execute(f"SELECT COUNT(*) FROM '{path}'").fetchone()[0]
         print(f"{path.relative_to(PROJECT_DIR)}: {rows:,} rows, "
               f"{path.stat().st_size / 1024:.0f} KB")
