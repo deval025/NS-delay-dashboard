@@ -117,6 +117,6 @@ The individual steps are listed in [`src/run_pipeline.sh`](src/run_pipeline.sh) 
 
 **Yearly refresh.** Rijden de Treinen publishes each year's files in early January. The pipeline runs from cron on 15 January:
 ```
-0 3 15 1 * /bin/bash "/path/to/NS-delay-dashboard/src/run_pipeline.sh" >> "/path/to/NS-delay-dashboard/data/pipeline.log" 2>&1
+0 12 15 1 * /bin/bash "/path/to/NS-delay-dashboard/src/run_pipeline.sh" >> "/path/to/NS-delay-dashboard/data/pipeline.log" 2>&1
 ```
 It updates committed files (holiday seeds, dbt docs, dashboard extract, charts) but never commits them. Review them and push to update the live app and docs.
