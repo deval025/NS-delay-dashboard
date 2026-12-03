@@ -14,19 +14,30 @@ with listed as (
     from {{ ref('stg_ns__stations') }}
 ),
 
+unlisted_names as (
+    -- A code can appear under several names (e.g. LAND: "Landeck-Zams" and
+    -- "Venezia Santa Lucia"); keep the most used one, ties alphabetically,
+    -- so every build gives the same answer.
+    select station_code, station_name, count(*) as stops
+    from {{ ref('stg_ns__services') }}
+    where station_code not in (select station_code from listed)
+    group by station_code, station_name
+    qualify row_number() over (
+        partition by station_code order by stops desc, station_name
+    ) = 1
+),
+
 unlisted as (
     select
         station_code,
-        any_value(station_name) as station_name,
+        station_name,
         null::varchar           as name_short,
         null::varchar           as country,
         null::varchar           as station_type,
         null::double            as latitude,
         null::double            as longitude,
         false                   as is_in_station_list
-    from {{ ref('stg_ns__services') }}
-    where station_code not in (select station_code from listed)
-    group by station_code
+    from unlisted_names
 )
 
 select
