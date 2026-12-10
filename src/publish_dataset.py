@@ -37,7 +37,8 @@ OUT_DIR = DATA_DIR / "publish"
 REPO_URL = "https://github.com/deval025/NS-delay-dashboard"
 
 TITLE = "Dutch train punctuality with weather and disruptions"
-SUBTITLE = "Every Dutch train stop 2023-2025 with its delay, the hourly weather and any active disruption"
+KAGGLE_TITLE = "Dutch train punctuality, weather and disruptions"  # Kaggle allows 6-50 characters
+SUBTITLE = "Every Dutch train stop 2023-2025 with its delay, hourly weather and disruptions"  # Kaggle allows 20-80 characters
 
 # file name -> (SQL, one-line description). Sorted output, so unchanged data gives identical files.
 TABLES = {
@@ -173,8 +174,8 @@ def write_hf_card(years, files, body):
 def write_kaggle_metadata(kaggle_id, years, files, body):
     meta = {
         "id": kaggle_id,
-        "title": TITLE,
-        "subtitle": SUBTITLE[:80],
+        "title": KAGGLE_TITLE,
+        "subtitle": SUBTITLE,
         "description": body,
         "licenses": [{"name": "CC-BY-4.0"}],
         "keywords": ["transportation", "weather", "europe", "tabular"],

@@ -103,7 +103,8 @@ with st.sidebar:
     st.markdown(
         "Built with DuckDB, dbt and Streamlit. "
         "[Source code](https://github.com/deval025/NS-delay-dashboard) · "
-        "[Dataset](https://huggingface.co/datasets/Deval025/ns-train-delays)"
+        "Dataset: [Hugging Face](https://huggingface.co/datasets/Deval025/ns-train-delays), "
+        "[Kaggle](https://www.kaggle.com/datasets/devalpatel01/ns-train-delays)"
     )
     # CC BY 4.0 requires crediting the sources wherever the data is shown
     st.caption(

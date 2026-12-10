@@ -2,7 +2,7 @@
 
 An analytics warehouse for exploring **when, where and why Dutch trains are unreliable**. It combines every train stop from Rijden de Treinen (~65M stops, 2023–2025) with disruptions, KNMI hourly weather and Dutch holidays, using DuckDB and dbt.
 
-**Live dashboard:** [ns-delay.streamlit.app](https://ns-delay.streamlit.app/) · **dbt docs and lineage:** [deval025.github.io/NS-delay-dashboard/dbt](https://deval025.github.io/NS-delay-dashboard/dbt/) · **Dataset:** [Hugging Face](https://huggingface.co/datasets/Deval025/ns-train-delays)
+**Live dashboard:** [ns-delay.streamlit.app](https://ns-delay.streamlit.app/) · **dbt docs and lineage:** [deval025.github.io/NS-delay-dashboard/dbt](https://deval025.github.io/NS-delay-dashboard/dbt/) · **Dataset:** [Hugging Face](https://huggingface.co/datasets/Deval025/ns-train-delays) / [Kaggle](https://www.kaggle.com/datasets/devalpatel01/ns-train-delays)
 
 The processed data (every stop with its delay, weather and disruption, as Parquet) is published under CC BY 4.0, so you can explore the questions below without running the pipeline. With DuckDB:
 ```sql
@@ -75,12 +75,15 @@ bash src/run_pipeline.sh
 
 The pipeline downloads the data (~1.1 GB), loads and cleans it, runs `dbt build` and the verification, then refreshes the dbt docs, the dashboard extract and the charts. Every step is safe to re-run; the individual commands are in [`src/run_pipeline.sh`](src/run_pipeline.sh).
 
-To refresh the published dataset, export it to `data/publish/` and upload the folder:
+To refresh the published dataset, export it to `data/publish/` and upload a new version to each site:
 ```bash
-uv run src/publish_dataset.py --kaggle-id <kaggle-user>/ns-train-delays
+uv run src/publish_dataset.py --kaggle-id devalpatel01/ns-train-delays
 ```
 ```bash
 uvx --from huggingface_hub hf upload Deval025/ns-train-delays data/publish . --repo-type dataset --exclude dataset-metadata.json
+```
+```bash
+uvx --with six kaggle datasets version -p data/publish -m "Yearly refresh"
 ```
 
 To open the dashboard locally:
