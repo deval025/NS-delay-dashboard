@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · NS Delay Dashboard</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --ink: #16181d; --muted: #5b6170; --accent: #1f5fbf; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111318; --ink: #e8eaef; --muted: #9aa1b0; --accent: #6ea2f0; } }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+         padding: clamp(32px, 8vw, 96px) max(16px, 6vw); }
+  main { max-width: 620px; }
+  h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0 0 12px; }
+  p { color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>This page doesn't exist</h1>
+  <p>Addresses on this site are case-sensitive: the project lives at <code>/NS-delay-dashboard/</code>.</p>
+  <!-- Absolute paths, because this page is served for missing addresses at any depth -->
+  <p><a href="/NS-delay-dashboard/dbt/">dbt documentation</a> · <a href="/NS-delay-dashboard/">project home</a> · <a href="https://ns-delay.streamlit.app/">live dashboard</a></p>
+</main>
+</body>
+</html>

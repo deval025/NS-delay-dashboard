@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NS Delay Dashboard</title>
+<meta name="description" content="An analytics warehouse for exploring when, where and why Dutch trains are unreliable: live dashboard, dbt documentation, public dataset and source code.">
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --ink: #16181d; --muted: #5b6170; --line: #dde1e8; --accent: #1f5fbf; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111318; --ink: #e8eaef; --muted: #9aa1b0; --line: #2a2f3a; --accent: #6ea2f0; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+         padding: clamp(32px, 8vw, 96px) max(16px, 6vw); }
+  main { max-width: 680px; }
+  h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.1; margin: 0 0 12px; text-wrap: balance; }
+  p { color: var(--muted); margin: 0 0 28px; }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  li { border-bottom: 1px solid var(--line); }
+  a { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; color: var(--ink); text-decoration: none; }
+  a b { color: var(--accent); font-weight: 600; }
+  a span { color: var(--muted); text-align: right; }
+  a:hover b, a:focus-visible b { text-decoration: underline; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 520px) { a { flex-direction: column; gap: 2px; } a span { text-align: left; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>NS Delay Dashboard</h1>
+  <p>An analytics warehouse for exploring when, where and why Dutch trains are unreliable. Every train stop from 2023 to 2025, joined to hourly weather, disruptions and holidays.</p>
+  <ul>
+    <li><a href="dbt/"><b>dbt documentation</b><span>models, columns, tests and lineage</span></a></li>
+    <li><a href="https://ns-delay.streamlit.app/"><b>Live dashboard</b><span>explore the data interactively</span></a></li>
+    <li><a href="https://huggingface.co/datasets/Deval025/ns-train-delays"><b>Dataset on Hugging Face</b><span>Parquet, CC BY 4.0</span></a></li>
+    <li><a href="https://www.kaggle.com/datasets/devalpatel01/ns-train-delays"><b>Dataset on Kaggle</b><span>Parquet, CC BY 4.0</span></a></li>
+    <li><a href="https://github.com/deval025/NS-delay-dashboard"><b>Source code</b><span>GitHub, MIT license</span></a></li>
+  </ul>
+</main>
+</body>
+</html>
