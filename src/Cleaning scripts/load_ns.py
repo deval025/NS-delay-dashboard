@@ -10,10 +10,19 @@ exactly; type casting and renaming happen in the dbt staging models.
 Re-running replaces the tables, so nothing is ever duplicated.
 """
 
+import logging
 import os
 from pathlib import Path
 
 import duckdb
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("load_ns")
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -36,7 +45,7 @@ def main():
                 f"No files match {pattern}. Run data_downloader.sh first."
             )
 
-        print(f"Loading {table} from {pattern} ...")
+        log.info("Loading %s from %s ...", table, pattern)
         # Parameters can't be used in DDL, so escape quotes in the path
         path = str(pattern).replace("'", "''")
         con.execute(f"""
@@ -53,10 +62,10 @@ def main():
         rows, files = con.execute(
             f"SELECT COUNT(*), COUNT(DISTINCT source_file) FROM {table}"
         ).fetchone()
-        print(f"  {rows:,} rows from {files} file(s)")
+        log.info("  %s: %s rows from %d file(s)", table, f"{rows:,}", files)
 
     con.close()
-    print("Done.")
+    log.info("Done.")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 
@@ -6,6 +7,14 @@ import numpy as np
 import duckdb
 
 from netCDF4 import Dataset, num2date
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("knmi_extract")
 
 
 # --------------------------------------------------
@@ -25,7 +34,7 @@ DB_PATH = BASE_DATA_DIR / "project.duckdb"
 
 files = sorted(DATA_DIR.rglob("*.nc"))
 
-print(f"NetCDF files found: {len(files)}")
+log.info("NetCDF files found: %d", len(files))
 
 if not files:
     raise FileNotFoundError(f"No NetCDF files found in {DATA_DIR}")
@@ -59,12 +68,9 @@ for i, file in enumerate(files, start=1):
     station = file.stem
     year = file.parent.name
 
-    # Print progress every 50 files
+    # Log progress every 50 files
     if i % 50 == 0 or i == 1 or i == len(files):
-        print(
-            f"Processing file {i}/{len(files)}: "
-            f"{year}, station {station}"
-        )
+        log.info("Processing file %d/%d: %s, station %s", i, len(files), year, station)
 
     with Dataset(file, "r") as dataset:
 
@@ -117,23 +123,19 @@ for i, file in enumerate(files, start=1):
 # 5. Combine all DataFrames
 # --------------------------------------------------
 
-print("\nCombining extracted data...")
+log.info("Combining extracted data...")
 
 combined_df = pd.concat(
     dataframes,
     ignore_index=True
 )
 
-print("\nExtraction completed.")
-print(f"Total observations: {len(combined_df):,}")
-print(f"Number of columns: {len(combined_df.columns)}")
+log.info("Extraction completed: %s observations, %d columns",
+         f"{len(combined_df):,}", len(combined_df.columns))
 
-print("\nMissing values per variable:")
-
-print(
-    combined_df[variables]
-    .isna()
-    .sum()
+log.info(
+    "Missing values per variable:\n%s",
+    combined_df[variables].isna().sum().to_string()
 )
 
 
@@ -141,7 +143,7 @@ print(
 # 6. Connect to DuckDB
 # --------------------------------------------------
 
-print("\nConnecting to DuckDB...")
+log.info("Connecting to DuckDB at %s", DB_PATH)
 
 con = duckdb.connect(str(DB_PATH))
 
@@ -157,7 +159,7 @@ con.register("weather_df", combined_df)
 # 8. Store everything in one table
 # --------------------------------------------------
 
-print("\nWriting data to DuckDB...")
+log.info("Writing data to DuckDB...")
 
 con.execute("""
     CREATE OR REPLACE TABLE knmi_weather AS
@@ -179,8 +181,7 @@ result = con.execute("""
     FROM knmi_weather
 """).fetchdf()
 
-print("\nDuckDB validation:")
-print(result)
+log.info("DuckDB validation:\n%s", result.to_string(index=False))
 
 
 # --------------------------------------------------
@@ -189,4 +190,4 @@ print(result)
 
 con.close()
 
-print("\nFinished. Data stored in project.duckdb.")
+log.info("Finished. Data stored in table knmi_weather.")

@@ -1,9 +1,18 @@
-import requests
-from pathlib import Path
+import csv
+import logging
 import os
 from datetime import datetime
-import csv
+from pathlib import Path
+
 import requests
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("download_knmi")
 
 # Read the API key from your private configuration folder
 key_file = Path.home() / ".config" / "knmi" / "api_key"
@@ -12,7 +21,7 @@ api_key = key_file.read_text().strip()
 if not api_key:
     raise ValueError("The KNMI API key file is empty.")
 
-print("KNMI API key loaded successfully.")
+log.info("KNMI API key loaded.")
 
 BASE_URL = (
     "https://api.dataplatform.knmi.nl/edr/v1/collections/"
@@ -38,15 +47,14 @@ stations = [
     if station["geometry"]["coordinates"][0] > 0
 ]
 
-print(f"Found {len(stations)} stations in European Netherlands.")
+log.info("Found %d stations in European Netherlands.", len(stations))
 
 station_ids = [
     station["id"]
     for station in stations
 ]
 
-print(f"First station ID: {station_ids[0]}")
-print(f"Total station IDs: {len(station_ids)}")
+log.debug("First station ID: %s", station_ids[0])
 
 # Years to download
 START_YEAR = 2011
@@ -84,8 +92,8 @@ def log_result(year, station_id, status, details=""):
             status,
             details
         ])
-print(f"Download period: {START_YEAR}–{CURRENT_YEAR}")
-print(f"Output folder: {DATA_DIR}")
+log.info("Download period: %d–%d", START_YEAR, CURRENT_YEAR - 1)
+log.info("Output folder: %s", DATA_DIR)
 
 
 
@@ -128,19 +136,19 @@ for year in range(START_YEAR, CURRENT_YEAR):
 
             log_result(year, station_id, "downloaded")
 
-            print(f"Saved: {filename}")
+            log.debug("Saved %s", filename)
 
         except requests.HTTPError as error:
 
             if error.response is not None and error.response.status_code == 404:
                 log_result(year, station_id, "no_data", "No data available")
-                print(f"No data: {station_id}, {year}")
+                log.info("No data: %s, %d", station_id, year)
 
             else:
                 log_result(year, station_id, "failed", str(error))
-                print(f"Failed: {station_id}, {year}: {error}")
+                log.error("Failed: %s, %d: %s", station_id, year, error)
 
         except requests.RequestException as error:
 
             log_result(year, station_id, "failed", str(error))
-            print(f"Failed: {station_id}, {year}: {error}")
+            log.error("Failed: %s, %d: %s", station_id, year, error)
