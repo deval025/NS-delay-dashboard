@@ -4,7 +4,7 @@ An analytics warehouse that answers **when, where and why Dutch trains are unrel
 
 **Live dashboard:** [ns-delay.streamlit.app](https://ns-delay.streamlit.app/) · **dbt docs and lineage:** [deval025.github.io/NS-delay-dashboard/dbt](https://deval025.github.io/NS-delay-dashboard/dbt/)
 
-The warehouse has 110 dbt tests. The findings are [below](#findings-20232025-65m-train-stops).
+The warehouse has 118 dbt tests, and every run re-derives the weather and disruption joins independently ([`analysis/verify/`](analysis/verify/)). The findings are [below](#findings-20232025-65m-train-stops).
 
 ## Data
 | Source | What | Script |
@@ -60,7 +60,7 @@ Each Dutch railway station gets weather from the nearest KNMI station that measu
 "Punctual" follows NS's definition: the stop is not cancelled and is less than 3 minutes late. The queries are in [`analysis/queries/`](analysis/queries/) and the charts in [`docs/charts/`](docs/charts/).
 
 **1. Where: the south-east is the least punctual, and the overall improvement is slight.**
-Across all operators, punctuality rose only from 84.7% (2023) to 85.6% (2025). NS's own trains are flat at about 84%; regional operators such as Arriva and R-net reach 88–90%. The weakest stations are on the Limburg and Brabant lines (Eygelshoven Markt 58%, Landgraaf, Venlo, Breda) and in the IJssel valley (Wijhe, Olst). The weakest domestic routes run through Brabant (Breda – Amersfoort, Dordrecht – Venlo, about 68–69%). International routes are worse still, often below 55%.
+Across all operators, punctuality rose only from 84.7% (2023) to 85.6% (2025). NS's own trains are flat at about 84%; regional operators such as Arriva and R-net reach 88–91%. The weakest stations are on the Limburg and Brabant lines (Eygelshoven Markt 58%, Landgraaf, Venlo, Breda) and in the IJssel valley (Wijhe, Olst). The weakest domestic routes run through Brabant (Breda – Amersfoort, Dordrecht – Venlo, about 68–69%). International routes are worse still, often below 55%.
 
 ![Least punctual stations](docs/charts/q1_worst_stations.png)
 ![Least punctual routes](docs/charts/q1_worst_routes.png)
@@ -106,7 +106,7 @@ Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and `wget`.
    ```bash
    mkdir -p ~/.config/knmi && echo "<your-key>" > ~/.config/knmi/api_key
    ```
-3. Run the whole pipeline: download, load, clean, `dbt build`, dbt docs, dashboard extract and charts.
+3. Run the whole pipeline: download, load, clean, `dbt build`, independent verification, dbt docs, dashboard extract and charts.
    ```bash
    bash src/run_pipeline.sh
    ```
