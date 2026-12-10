@@ -165,8 +165,7 @@ with tab_trend:
                  alt.Tooltip("stops:Q", format=",", title="Stops")],
     ).properties(height=320)
     st.altair_chart(axis_style(line), width="stretch")
-    st.caption("All operators combined. Yearly punctuality rose only slightly (84.7% in 2023 to 85.6% in 2025); "
-               "the big monthly dips line up with winter storms and summer heat.")
+    st.caption("All operators combined. Yearly punctuality rose only slightly (84.7% in 2023 to 85.6% in 2025).")
 
 
 # --------------------------------------------------
@@ -249,7 +248,7 @@ with tab_where:
 # --------------------------------------------------
 
 with tab_weather:
-    st.subheader("How much does weather raise the delay rate?")
+    st.subheader("How does the delay rate differ in rain, wind, heat, frost and snow?")
     w = in_years(weather).groupby(["factor", "level_sort", "level"], as_index=False)[["stops", "delayed"]].sum()
     w["delay_rate_pct"] = 100 * w.delayed / w.stops
     normal = w[w.factor == "Normal weather"].iloc[0]
@@ -280,7 +279,8 @@ with tab_weather:
     st.caption(
         f"Delay rate = share of stops cancelled or ≥ 3 min late. Normal weather (dashed line): dry, gusts "
         f"< 10 m/s, 0–25 °C, no snow, with {normal.delay_rate_pct:.1f}% delayed. Weather is taken at the nearest "
-        "KNMI station for the hour the stop was scheduled. These are associations, not proven causes."
+        "KNMI station for the hour the stop was scheduled. These comparisons show association, not cause: "
+        "weather moves together with season, time of day and NS's own timetable changes."
     )
 
 
@@ -319,7 +319,7 @@ with tab_causes:
 # --------------------------------------------------
 
 with tab_spread:
-    st.subheader("Does a late hour make the next hour late?")
+    st.subheader("Does a late hour on a route predict a late next hour?")
     p = in_years(propagation).groupby("late_now", as_index=False)[["pairs", "next_late"]].sum()
     p["next_late_pct"] = 100 * p.next_late / p.pairs
     late = p.loc[p.late_now, "next_late_pct"].iloc[0]
