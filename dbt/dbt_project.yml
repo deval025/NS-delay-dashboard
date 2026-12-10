@@ -29,6 +29,9 @@ seeds:
       +column_types: {holiday_date: date, holiday_name: varchar}
     school_holidays:
       +column_types: {school_year: varchar, holiday_name: varchar, region: varchar, start_date: date, end_date: date}
+    operator_names:
+      # Text, so raw codes like "69" aren't loaded as numbers
+      +column_types: {raw_operator: varchar, operator: varchar}
 
 vars:
   # Period covered by the per-stop services data. Weather-station choice is

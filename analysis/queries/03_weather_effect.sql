@@ -5,7 +5,8 @@
 with stops as (
     select
         not is_punctual as is_delayed,
-        delay_min,
+        -- Cancelled stops have no meaningful delay; leave them out of the average
+        case when not is_cancelled then delay_min end as delay_min,
         precipitation_mm,
         wind_gust_ms,
         temperature_c,

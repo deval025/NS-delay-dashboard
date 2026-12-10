@@ -7,6 +7,17 @@ seeds:
       - name: holiday_date
         data_tests: [unique, not_null]
 
+  - name: operator_names
+    description: >
+      Maps every operator spelling in the services data ("NS", "ns", "Rnet",
+      numeric codes, ...) to one operator name. Hand-made; codes that can't be
+      identified map to "Unknown". Add a row when a new spelling appears.
+    columns:
+      - name: raw_operator
+        data_tests: [unique, not_null]
+      - name: operator
+        data_tests: [not_null]
+
   - name: school_holidays
     description: >
       Dutch school holidays per region (noord/midden/zuid), school year 2019-2020

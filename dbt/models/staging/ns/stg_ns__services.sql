@@ -12,6 +12,13 @@ with source as (
             'i.p.v.', 'ipv'
         ) as train_type_clean
     from {{ source('ns', 'ns_services') }}
+),
+
+-- The operator is written 48 ways ("NS"/"ns", "R-net"/"Rnet", numeric codes);
+-- the operator_names seed maps each spelling to one name. Spellings missing
+-- from the seed keep their raw value (a dbt test warns about them).
+operator_names as (
+    select raw_operator, operator from {{ ref('operator_names') }}
 )
 
 select
@@ -22,11 +29,15 @@ select
     -- Replacement buses, metros and trams run when the track is closed
     not regexp_matches(lower(train_type_clean), 'bus|metro|tram')
                                                           as is_rail_service,
-    "Service:Company"                                     as operator,
+    coalesce(o.operator, "Service:Company")               as operator,
+    "Service:Company"                                     as operator_raw,
     cast("Service:Train number" as integer)               as train_number,
     cast("Service:Completely cancelled" as boolean)       as is_service_cancelled,
     cast("Service:Partly cancelled" as boolean)           as is_service_partly_cancelled,
-    cast("Service:Maximum delay" as integer)              as service_max_delay_min,
+    -- The source fills "Maximum delay" on one stop of each service and puts 0 on
+    -- the others, so spread the service's value to all of its stops.
+    max(cast("Service:Maximum delay" as integer))
+        over (partition by "Service:RDT-ID")              as service_max_delay_min,
     upper("Stop:Station code")                            as station_code,
     "Stop:Station name"                                   as station_name,
     cast("Stop:Arrival time" as timestamptz)              as arrival_at,
@@ -39,3 +50,4 @@ select
     "Stop:Planned platform"                               as planned_platform,
     "Stop:Actual platform"                                as actual_platform
 from source
+left join operator_names as o on o.raw_operator = source."Service:Company"
