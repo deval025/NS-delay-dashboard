@@ -18,12 +18,22 @@ Re-run once a year to pick up newly published school years.
 """
 
 import csv
+import logging
+import os
 import time
 from datetime import date
 from pathlib import Path
 
 import holidays
 import requests
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("build_calendar_seeds")
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -102,7 +112,7 @@ def write_csv(path, rows, columns):
         writer = csv.DictWriter(file, fieldnames=columns)
         writer.writeheader()
         writer.writerows(rows)
-    print(f"Wrote {len(rows)} rows to {path.relative_to(PROJECT_DIR)}")
+    log.info("Wrote %d rows to %s", len(rows), path.relative_to(PROJECT_DIR))
 
 
 def main():
@@ -122,7 +132,7 @@ def main():
     school_path = SEED_DIR / "school_holidays.csv"
     school_years = read_existing_school_years(school_path)
     if not school_years:
-        print("No school-holiday seed yet; reading the archived API copy...")
+        log.info("No school-holiday seed yet; reading the archived API copy...")
         school_years = fetch_school_years(ARCHIVED_API_URL)
         # The archive can redirect to another snapshot; make sure it is the right one
         missing = {"2022-2023", "2023-2024"} - set(school_years)
@@ -136,7 +146,7 @@ def main():
     )
     write_csv(school_path, school_rows,
               ["school_year", "holiday_name", "region", "start_date", "end_date"])
-    print(f"School years: {', '.join(sorted(school_years))}")
+    log.info("School years: %s", ", ".join(sorted(school_years)))
 
 
 if __name__ == "__main__":

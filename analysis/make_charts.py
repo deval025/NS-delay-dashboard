@@ -6,6 +6,7 @@ Writes : docs/charts/*.png   (committed; used in the README findings)
 Usage: uv run analysis/make_charts.py
 """
 
+import logging
 import os
 from pathlib import Path
 
@@ -14,6 +15,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("make_charts")
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -64,7 +73,7 @@ def finish(fig, name, subtitle):
     path = CHART_DIR / name
     fig.savefig(path)
     plt.close(fig)
-    print(f"Wrote {path.relative_to(PROJECT_DIR)}")
+    log.info("Wrote %s", path.relative_to(PROJECT_DIR))
 
 
 def hbar(ax, labels, values, fmt):

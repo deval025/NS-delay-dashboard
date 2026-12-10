@@ -11,10 +11,19 @@ Writes : dashboard/data/*.parquet   (committed; a few hundred KB in total)
 Usage: uv run dashboard/build_extract.py
 """
 
+import logging
 import os
 from pathlib import Path
 
 import duckdb
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("build_extract")
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -206,8 +215,8 @@ def main():
         # Sorted, so an unchanged dataset produces byte-identical files
         con.execute(f"COPY (SELECT * FROM ({sql}) ORDER BY ALL) TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
         rows = con.execute(f"SELECT COUNT(*) FROM '{path}'").fetchone()[0]
-        print(f"{path.relative_to(PROJECT_DIR)}: {rows:,} rows, "
-              f"{path.stat().st_size / 1024:.0f} KB")
+        log.info("%s: %s rows, %.0f KB", path.relative_to(PROJECT_DIR),
+                 f"{rows:,}", path.stat().st_size / 1024)
 
     con.close()
 

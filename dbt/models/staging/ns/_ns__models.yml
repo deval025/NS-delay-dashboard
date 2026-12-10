@@ -28,11 +28,36 @@ models:
       - name: service_id
         data_tests: [not_null]
       - name: service_date
+        description: >
+          NS's operating day, not the calendar date. A service's stops after
+          midnight keep the date the service started (about 2.4M stops, 3.7%):
+          a 00:30 train on Saturday morning has Friday as its service_date, and
+          weekend and holiday flags joined on this date follow Friday.
         data_tests: [not_null]
       - name: train_type
         data_tests: [not_null]
       - name: is_rail_service
         description: False for replacement buses, metros and trams.
+      - name: operator
+        description: >
+          One name per operator, mapped from the raw spelling through the
+          operator_names seed. Codes that can't be identified map to "Unknown".
+        data_tests: [not_null]
+      - name: operator_raw
+        description: The operator exactly as written in the source (48 spellings in 2023–2025).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('operator_names')
+                field: raw_operator
+              config:
+                # A new spelling next year should be added to the seed, not break the build
+                severity: warn
+      - name: service_max_delay_min
+        description: >
+          The service's maximum delay, on every stop of the service. The source
+          fills it on one stop per service and puts 0 on the others; staging
+          spreads that value across the service.
       - name: station_code
         description: >
           Upper-case station code. About 54k stops (0.08%) use codes missing from

@@ -1190,6 +1190,7 @@ dependencies = [
     { name = "netcdf4" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "streamlit" },
 ]
@@ -1203,6 +1204,7 @@ requires-dist = [
     { name = "netcdf4", specifier = ">=1.7" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", specifier = ">=2.2" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "requests", specifier = ">=2.32" },
     { name = "streamlit", specifier = ">=1.68.0" },
 ]

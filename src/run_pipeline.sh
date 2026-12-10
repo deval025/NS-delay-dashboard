@@ -1,6 +1,6 @@
 #!/bin/bash
-# Run the whole pipeline end to end: download -> load -> clean -> dbt -> docs
-# -> dashboard extract -> charts. Every step is idempotent, so this is safe to
+# Run the whole pipeline end to end: download -> load -> clean -> dbt -> verify
+# -> docs -> dashboard extract -> charts. Every step is idempotent, so this is safe to
 # re-run. Meant for a yearly cron job (new yearly files appear in January).
 #
 # It updates committed files (holiday seeds, dbt docs, dashboard extract,
@@ -61,6 +61,9 @@ step "Refresh holiday calendar seeds"
 
 step "dbt build (models + tests)"
 (cd dbt && "$UV" run dbt build --profiles-dir .)
+
+step "Verify the joins independently (fails the run on any disagreement)"
+"$UV" run analysis/verify/verify_joins.py
 
 build_docs
 

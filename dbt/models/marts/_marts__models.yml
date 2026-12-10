@@ -10,6 +10,11 @@ models:
       - name: stop_id
         data_tests: [unique, not_null]
       - name: service_date
+        description: >
+          NS's operating day, which runs past midnight: a 00:30 stop on Saturday
+          morning has Friday's date, so dim_date's weekend and holiday flags
+          follow Friday. planned_at_local and planned_hour_local give the real
+          clock time, which is also what the weather is matched on.
         data_tests:
           - not_null
           - relationships:

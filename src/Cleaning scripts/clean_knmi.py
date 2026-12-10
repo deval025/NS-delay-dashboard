@@ -28,11 +28,20 @@ Disruption times are naive local times, so a local-time column is added
 for joining.
 """
 
+import logging
 import os
 from pathlib import Path
 
 import duckdb
 from netCDF4 import Dataset
+
+# Logging: timestamp, level and script name on every line (set LOG_LEVEL=DEBUG for more detail)
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("clean_knmi")
 
 
 # ==================================================
@@ -175,7 +184,7 @@ def count(con, sql):
 
 
 def main():
-    print(f"Database: {DB_PATH}")
+    log.info("Database: %s", DB_PATH)
     con = duckdb.connect(str(DB_PATH))
 
     raw_rows = count(con, "SELECT COUNT(*) FROM knmi_weather")
@@ -191,10 +200,10 @@ def main():
             "rule 1 assumes they are identical. Inspect them before cleaning."
         )
 
-    print("Building knmi_weather_clean...")
+    log.info("Building knmi_weather_clean...")
     con.execute(CLEAN_SQL)
 
-    print("Reading station coordinates from NetCDF files...")
+    log.info("Reading station coordinates from NetCDF files...")
     coordinates = read_station_coordinates()
     con.execute("""
         CREATE OR REPLACE TEMP TABLE station_coordinates (
@@ -208,11 +217,13 @@ def main():
 
     # ---- Report what each rule did ----
     clean_rows = count(con, "SELECT COUNT(*) FROM knmi_weather_clean")
-    print("\nCleaning report")
-    print(f"  raw rows                      : {raw_rows:>12,}")
-    print(f"  - exact duplicates removed    : {raw_rows - distinct_rows:>12,}")
-    print(f"  - all-NULL rows removed       : {distinct_rows - clean_rows:>12,}")
-    print(f"  = clean rows                  : {clean_rows:>12,}")
+    report = [
+        "Cleaning report",
+        f"  raw rows                      : {raw_rows:>12,}",
+        f"  - exact duplicates removed    : {raw_rows - distinct_rows:>12,}",
+        f"  - all-NULL rows removed       : {distinct_rows - clean_rows:>12,}",
+        f"  = clean rows                  : {clean_rows:>12,}",
+    ]
 
     nulled = con.execute("""
         SELECT
@@ -225,15 +236,17 @@ def main():
         JOIN (SELECT DISTINCT * FROM knmi_weather) AS r
           ON r.station = c.station_id AND r.datetime = c.observed_at
     """).fetchone()
-    print("  values set to NULL:")
-    print(f"    invalid rain indicator      : {nulled[0]:>12,}")
-    print(f"    gust out of range / < mean  : {nulled[1]:>12,}")
-    print(f"    temperature out of range    : {nulled[2]:>12,}")
-    print(f"    precipitation out of range  : {nulled[3]:>12,}")
-    print(f"    wind speed out of range     : {nulled[4]:>12,}")
+    report += [
+        "  values set to NULL:",
+        f"    invalid rain indicator      : {nulled[0]:>12,}",
+        f"    gust out of range / < mean  : {nulled[1]:>12,}",
+        f"    temperature out of range    : {nulled[2]:>12,}",
+        f"    precipitation out of range  : {nulled[3]:>12,}",
+        f"    wind speed out of range     : {nulled[4]:>12,}",
+    ]
+    log.info("\n".join(report))
 
-    print("\nStations:")
-    print(con.execute("""
+    log.info("Stations:\n%s", con.execute("""
         SELECT
             COUNT(*)                                AS stations,
             COUNT(*) FILTER (WHERE has_temperature)   AS with_temperature,
@@ -244,7 +257,7 @@ def main():
     """).fetchdf().to_string(index=False))
 
     con.close()
-    print("\nDone. Raw table knmi_weather was not modified.")
+    log.info("Done. Raw table knmi_weather was not modified.")
 
 
 if __name__ == "__main__":
