@@ -82,5 +82,13 @@ uv run streamlit run dashboard/app.py
 0 12 15 1 * /bin/bash "/path/to/NS-delay-dashboard/src/run_pipeline.sh" >> "/path/to/NS-delay-dashboard/data/pipeline.log" 2>&1
 ```
 
+## License
+- **Code:** [MIT](LICENSE).
+- **Data:** the published dataset, the dashboard extract and the charts are licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are derived from, and credit, these sources; this project cleaned, joined and aggregated them:
+  - train services and disruptions: [Rijden de Treinen](https://www.rijdendetreinen.nl/en/open-data), CC BY 4.0
+  - stations: [Rijden de Treinen](https://www.rijdendetreinen.nl/en/open-data/stations), CC0
+  - hourly weather: [KNMI](https://dataplatform.knmi.nl/dataset/hourly-in-situ-meteorological-observations-validated-1-0), CC BY 4.0
+  - school holidays: [Rijksoverheid](https://opendata.rijksoverheid.nl/); public holidays: the [`holidays`](https://github.com/vacanza/holidays) package
+
 ---
 Built with help from [Claude Code](https://claude.com/claude-code).

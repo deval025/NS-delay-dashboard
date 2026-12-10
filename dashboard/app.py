@@ -104,6 +104,12 @@ with st.sidebar:
         "Built with DuckDB, dbt and Streamlit. "
         "[Source code](https://github.com/deval025/NS-delay-dashboard)"
     )
+    # CC BY 4.0 requires crediting the sources wherever the data is shown
+    st.caption(
+        "Data: [Rijden de Treinen](https://www.rijdendetreinen.nl/en/open-data) and "
+        "[KNMI](https://dataplatform.knmi.nl/), "
+        "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); processed by this project."
+    )
 
 def in_years(df):
     return df[df.year.isin(years)]

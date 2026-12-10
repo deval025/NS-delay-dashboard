@@ -11,3 +11,4 @@ dbt/.user.yml
 __pycache__/
 !dbt/seeds/*.csv
 .claude/launch.json
+/data/
